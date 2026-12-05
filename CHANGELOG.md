@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Herdr Desktop backend (`scripts/desktop.py`): the engine now drives either the Herdr
+  terminal app (`herdr`) or Herdr Desktop (`herdr-app` + `hc`), chosen by where it runs or
+  by the global `--backend tui|desktop` flag. See `references/herdr-desktop.md`.
+- `pre-restart --app both|tui|desktop`: with Desktop installed, also writes a Desktop
+  manifest (spaces, tabs, panes, agent status, Claude session ids).
+- `scripts/errors.py`: exceptions shared by the engine and its Herdr clients.
+
 ## v1.1.0 — 2026-11-26
 
 ### Added

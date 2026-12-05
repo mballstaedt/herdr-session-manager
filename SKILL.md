@@ -1,6 +1,6 @@
 ---
 name: herdr-session-manager
-description: Herdr session manager — organize Herdr panes into named tabs, list sessions, status, remaining work, review unclear or stalled sessions, restore sessions by date, repository or title, take a safety copy of the layout before restarting the computer or shutting down/quitting Herdr, rename tabs in ALL CAPS, move an explicitly selected pane into its own space, watch, browse files (Yazi), open a pane's project in VS Code. Use for any request about Herdr sessions, panes, tabs or agents in this space.
+description: Herdr session manager — organize Herdr panes into named tabs, list sessions, status, remaining work, review unclear or stalled sessions, restore sessions by date, repository or title, take a safety copy of the layout before restarting the computer or shutting down/quitting Herdr, rename tabs in ALL CAPS, move an explicitly selected pane into its own space, watch, browse files (Yazi), open a pane's project in VS Code. Works in both the Herdr terminal app and Herdr Desktop. Use for any request about Herdr or Herdr Desktop sessions, spaces, panes, tabs or agents in this space.
 ---
 
 # Herdr Session Manager
@@ -12,6 +12,17 @@ own skill, `herdr --skill`, documents the raw CLI. Don't duplicate it. See
 
 **Engine:** `python3 -B <this-skill-dir>/scripts/inventory.py <mode> …`
 `<this-skill-dir>` is the directory that contains this SKILL.md.
+
+## Two Herdrs: the terminal app and Herdr Desktop
+
+The engine picks the Herdr it runs in. A Herdr terminal-app pane (`HERDR_ENV=1`) uses
+`herdr`. A Herdr Desktop terminal (`HC_TERMINAL_ID`) uses `herdr-app` and `hc`. They hold
+separate sessions, and each run reports only its own. In Desktop, "workspace" means
+space, and a pane is named by its terminal address (`t8`). Force one with the global
+`--backend tui|desktop` flag, placed before the mode. Most modes work the same in both.
+The self-only and selected-pane space moves are terminal-app only. Desktop moves,
+restarts and limits are in [references/herdr-desktop.md](references/herdr-desktop.md);
+read it before organizing or restoring in Desktop.
 
 ## Session recovery after a restart
 
@@ -39,7 +50,10 @@ Triggers: "restarting computer", "rebooting", "shutting down", "shutting down he
 
     python3 -B <this-skill-dir>/scripts/inventory.py pre-restart
 
-(`--json`, `--keep N`, `--session-dir DIR`, `--no-live`). It needs no verified Herdr
+(`--app both|tui|desktop`, `--json`, `--keep N`, `--session-dir DIR`, `--no-live`). By
+default it covers both apps: the terminal-app copy below, plus a Herdr Desktop manifest
+when Desktop answers. Desktop recovers differently, so relay its report too
+([details](references/herdr-desktop.md#before-a-restart)). It needs no verified Herdr
 context and works even when the server is unreachable.
 
 - Copies `session.json` byte-for-byte to `<session dir>/pre-restart-backups/session-<stamp>.json`
@@ -63,7 +77,7 @@ normalizes labels in its target workspace while preserving meaningful wording.
 
 ## Before anything: verified context
 
-Except for read-only `recent`, unselected `restore` candidate listing, cache `purge`, the `pre-restart` safety copy, the bounded `diagnose-context` mode, and the explicit self-only reconciliation and operator-selected workflows described below, the engine refuses to run unless `HERDR_ENV=1` is set and the Herdr server confirms the calling pane. It exits with code 3 when verification fails. Stop inventory/control and report the failure; use [context diagnostics and guided repair](references/context-diagnostics.md) to diagnose it safely. Never guess a server or pane, replace inherited identity variables, or bypass the guard. Diagnosis does not authorize recovery, permission escalation or session changes. The default scope is the caller's own workspace. Use `--all` only when the
+Except for read-only `recent`, unselected `restore` candidate listing, cache `purge`, the `pre-restart` safety copy, the bounded `diagnose-context` mode, and the explicit self-only reconciliation and operator-selected workflows described below, the engine refuses to run unless `HERDR_ENV=1` is set and the Herdr server confirms the calling pane (in Herdr Desktop: `HC_TERMINAL_ID` is set and `herdr-app ls` shows that terminal). It exits with code 3 when verification fails. Stop inventory/control and report the failure; use [context diagnostics and guided repair](references/context-diagnostics.md) to diagnose it safely. Never guess a server or pane, replace inherited identity variables, or bypass the guard. Diagnosis does not authorize recovery, permission escalation or session changes. The default scope is the caller's own workspace. Use `--all` only when the
 Operator asks for every workspace (`list`, `status`, `remaining`, `watch`).
 
 ## Modes (the argument after `/herdr-session-manager`, `$herdr-session-manager`, or "use herdr-session-manager")

@@ -3,6 +3,7 @@
 The installed binary is the authority. Herdr's own skill — `herdr --skill` — documents the
 full surface. Re-check with `herdr --version` and `herdr <group>` (bare group prints usage)
 after any Herdr upgrade. This file lists only what the engine calls and why.
+Herdr Desktop has its own mapping of these calls in [herdr-desktop.md](herdr-desktop.md).
 
 | Purpose | Command | Mutates? |
 |---|---|---|

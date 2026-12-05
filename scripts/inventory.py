@@ -47,6 +47,8 @@ import subprocess
 import sys
 from typing import Any
 
+from errors import HerdrError, NoContext  # shared with desktop.py
+
 SCHEMA = "herdr-session-manager/v1"
 EXIT_OK, EXIT_ERR, EXIT_USAGE, EXIT_NO_CONTEXT = 0, 1, 2, 3
 TAIL_LINES = 25          # remaining/status/watch: fingerprint + a short excerpt
@@ -59,16 +61,6 @@ GENERIC_TITLES = {
     "shell", "zsh", "bash", "fish", "sh", "agent", "session", "new tab", "tab", "herdr", "default", "main",
 }
 GENERIC_PATTERN = re.compile(r"^\s*(\d+|tab\s*\d+|claude\s*\d+|codex\s*\d+|agent\s*\d+|shell\s*\d+|session\s*\d+|pane\s*\d+)\s*$", re.I)
-
-
-class HerdrError(RuntimeError):
-    def __init__(self, msg: str, payload: Any = None):
-        super().__init__(msg)
-        self.payload = payload
-
-
-class NoContext(RuntimeError):
-    pass
 
 
 # =========================================================================== redaction
@@ -305,7 +297,10 @@ def verify_context(h, workspace: str | None = None, all_workspaces: bool = False
     The default target is the caller's workspace as the SERVER reports it now (the
     launch-time HERDR_WORKSPACE_ID goes stale after a cross-workspace move).
     """
-    if h.env.get("HERDR_ENV") != "1":
+    if getattr(h, "backend", "tui") == "desktop":
+        if not h.env.get("HC_TERMINAL_ID"):
+            raise NoContext("not running inside a Herdr Desktop terminal (HC_TERMINAL_ID unset); refusing to guess which pane is the caller")
+    elif h.env.get("HERDR_ENV") != "1":
         raise NoContext("not running inside a Herdr-managed pane (HERDR_ENV != 1); refusing to guess which Herdr server or workspace to control")
     try:
         cur = h.call("pane", "current", "--current")["result"]["pane"]
@@ -387,7 +382,14 @@ def session_key(p: dict) -> str:
     return f"agent:{sess}" if sess else f"term:{p.get('terminal_id')}"
 
 
+_DESKTOP_ID = re.compile(r"^(?:(?P<machine>[^/]+)/)?(?P<kind>tb|sp|p)(?P<hex>[0-9a-f]{32})$")
+
+
 def short_id(pane_or_tab_id: str) -> str:
+    """TUI ``w6:p4`` → ``p4``; Herdr Desktop ``tb0a1b2c…`` (34 chars) → ``tb0a1b2c``."""
+    m = _DESKTOP_ID.match(pane_or_tab_id or "")
+    if m:
+        return (m["machine"] + "/" if m["machine"] else "") + m["kind"] + m["hex"][:6]
     return pane_or_tab_id.split(":", 1)[-1]
 
 
@@ -518,7 +520,7 @@ def inventory_l1(h, ctx: dict, cache: "Cache | None" = None) -> dict:
             bnd = boundary_for(p.get("foreground_cwd") or p.get("cwd"), rules)
             row = {
                 "workspace_id": wid, "tab_id": p["tab_id"], "tab_label": tab_label, "tab_pane_count": per_tab.get(p["tab_id"], 0),
-                "pane_id": p["pane_id"], "pane": short_id(p["pane_id"]), "order": order, "terminal_id": p.get("terminal_id"),
+                "pane_id": p["pane_id"], "pane": p.get("display") or short_id(p["pane_id"]), "order": order, "terminal_id": p.get("terminal_id"),
                 "session_key": key, "agent_session_id": (p.get("agent_session") or {}).get("value"),
                 "agent_kind": kind, "agent_name": (ag or {}).get("name"), "herdr_status": p.get("agent_status") if p.get("agent") else None,
                 "cwd": p.get("foreground_cwd") or p.get("cwd"), "boundary": bnd,
@@ -842,7 +844,7 @@ def resolve_targets(inv: dict, tokens: list[str]) -> tuple[list[dict], list[str]
     found, errors = [], []
     for tok in tokens:
         t = tok.strip()
-        hit = [s for s in ss if s["pane_id"] == t or s["pane"] == t]
+        hit = [s for s in ss if t in (s["pane_id"], s["pane"], s.get("terminal_id"))]
         if not hit:
             low = t.lower()
             fields = lambda s: [x for x in (s["name"], s["title"], s["agent_name"], s["tab_label"]) if x]
@@ -1554,7 +1556,7 @@ SHELL_NAMES = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh", "nu"}
 def render_files(r: dict) -> str:
     if r["result"] in ("opened", "reused", "restarted", "started-unverified"):
         verb = {"opened": "Opened", "reused": "Reused existing", "restarted": "Restarted Yazi in", "started-unverified": "Started (unverified)"}[r["result"]]
-        return (f"{verb} file browser tab `{r.get('tab_id')}` at {r['root']}. Hidden files shown; mouse enabled; Enter opens in VS Code; "
+        return (f"{verb} file browser tab `{short_id(r.get('tab_id') or '')}` at {r['root']}. Hidden files shown; mouse enabled; Enter opens in VS Code; "
                 "previews disabled for .env/keys/credentials. Agent sessions untouched.")
     return f"File browser not opened: {r.get('reason')}"
 
@@ -1922,6 +1924,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="inventory.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fixture", help="run against a JSON fixture instead of the live Herdr server")
     ap.add_argument("--cache-dir", help="override cache root (default ~/.cache/herdr-session-manager)")
+    ap.add_argument("--backend", choices=("auto", "tui", "desktop"),
+                    help="which Herdr: tui (`herdr`), desktop (Herdr Desktop: `herdr-app` + `hc`), or auto "
+                         "(default; HSM_BACKEND overrides): a Herdr pane → tui, a Desktop terminal → desktop")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p, all_ok=False):
@@ -2003,19 +2008,55 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session-dir", help="Herdr session directory (default: this session's, else the default session's)")
     p.add_argument("--keep", type=int, default=10, help="safety copies to retain (default 10)")
     p.add_argument("--no-live", action="store_true", help="skip live checks (busy agents, integration versions)")
+    p.add_argument("--app", choices=("both", "tui", "desktop"), default="both",
+                   help="which Herdr to cover (default both: the TUI copy, plus a Herdr Desktop manifest when Desktop answers)")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("purge", help="delete cached data (no Herdr context needed)")
     p.add_argument("--boundary"); p.add_argument("--everything", action="store_true"); p.add_argument("--json", action="store_true")
     return ap
 
 
-def main(argv=None) -> int:
-    a = build_parser().parse_args(argv)
-    if a.cmd == "pre-restart":
+def _pre_restart(a) -> int:
+    """TUI safety copy and/or Herdr Desktop manifest. Neither stops, restarts or prompts anything."""
+    import shutil
+    parts, ok = [], True
+    if a.app in ("both", "tui") and (a.app == "tui" or shutil.which(os.environ.get("HERDR_BIN_PATH") or "herdr")):
         import prerestart
         r = prerestart.backup(prerestart.resolve_session_dir(a.session_dir), keep=max(1, a.keep), live=not a.no_live)
-        _print(r, a.json, prerestart.render(r))
-        return EXIT_OK if r["ok"] else EXIT_ERR
+        parts.append(("tui", r, prerestart.render(r)))
+        ok = ok and r["ok"]
+    if a.app in ("both", "desktop") and (a.app == "desktop" or shutil.which(os.environ.get("HERDR_APP_BIN") or "herdr-app")):
+        from desktop import DesktopHerdr, prerestart_manifest, render_prerestart
+        root = a.cache_dir or os.environ.get("HSM_CACHE_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "herdr-session-manager")
+        r = prerestart_manifest(DesktopHerdr(), os.path.join(root, "desktop-pre-restart"), keep=max(1, a.keep))
+        # "both" tolerates a Desktop that isn't running; asking for desktop alone does not.
+        if r["ok"] or a.app == "desktop":
+            parts.append(("desktop", r, render_prerestart(r)))
+            ok = ok and r["ok"]
+    if not parts:
+        _print({"ok": False, "error": "neither herdr nor herdr-app is installed"}, a.json, "No Herdr found: neither herdr nor herdr-app is installed.")
+        return EXIT_ERR
+    if a.json:
+        print(json.dumps(parts[0][1] if len(parts) == 1 else {"ok": ok, **{k: r for k, r, _ in parts}}, indent=2))
+    else:
+        print("\n\n".join(text for _, _, text in parts))
+    return EXIT_OK if ok else EXIT_ERR
+
+
+def main(argv=None) -> int:
+    a = build_parser().parse_args(argv)
+    from desktop import DesktopHerdr, choose_backend
+    try:
+        backend = choose_backend(a.backend)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return EXIT_USAGE
+    if a.cmd == "pre-restart":
+        return _pre_restart(a)
+    if backend == "desktop" and a.cmd in ("move-selected-space", "reconcile-context", "move-self-space", "diagnose-context"):
+        msg = f"{a.cmd} is for the Herdr terminal app only; in Herdr Desktop use organize or the space/tab commands"
+        print(json.dumps({"verified": False, "error": msg, "error_code": "unsupported_backend"}))
+        return EXIT_NO_CONTEXT
     if a.cmd == "move-selected-space":
         from self_space import IdentityError
         from selected_space import move_selected
@@ -2055,7 +2096,7 @@ def main(argv=None) -> int:
         result = diagnose(expected_socket=a.expected_socket)
         print(json.dumps(result))
         return EXIT_OK if result["verified"] else EXIT_NO_CONTEXT
-    h = FixtureHerdr(a.fixture) if a.fixture else LiveHerdr()
+    h = FixtureHerdr(a.fixture) if a.fixture else (DesktopHerdr() if backend == "desktop" else LiveHerdr())
     if a.cmd in ("recent", "resume", "restore", "titles"):
         import recovery
         try:
@@ -2086,7 +2127,9 @@ def main(argv=None) -> int:
             print(f"Recovery unavailable: {e}", file=sys.stderr)
             return EXIT_ERR
     sock = h.env.get("HERDR_SOCKET_PATH", "")
-    cache = Cache(a.cache_dir, "fixture" if a.fixture else "herdr-" + hashlib.sha1(sock.encode()).hexdigest()[:10])
+    scope = ("fixture" if a.fixture else "desktop-" + hashlib.sha1(h.env.get("HC_SCOPE", "").encode()).hexdigest()[:10]
+             if backend == "desktop" else "herdr-" + hashlib.sha1(sock.encode()).hexdigest()[:10])
+    cache = Cache(a.cache_dir, scope)
     if a.cmd == "purge":
         _print({"removed": cache.purge(a.boundary, a.everything)}, True)
         return EXIT_OK

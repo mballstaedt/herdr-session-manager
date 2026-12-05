@@ -12,6 +12,9 @@ Herdr as the primary agent workspace. It can:
 - browse project files with Yazi;
 - open a pane's project in VS Code.
 
+It works in both the Herdr terminal app (`herdr`) and Herdr Desktop (`herdr-app` + `hc`),
+choosing by where it runs; see [Herdr Desktop](references/herdr-desktop.md).
+
 It contains one canonical implementation, `scripts/inventory.py`, which uses only the
 Python standard library.
 
@@ -148,8 +151,13 @@ Original conversation titles and session IDs remain unchanged.
 ## Before a restart or Herdr shutdown
 
 ```bash
-python3 -B scripts/inventory.py pre-restart      # --json, --keep N, --session-dir DIR, --no-live
+python3 -B scripts/inventory.py pre-restart      # --app both|tui|desktop, --json, --keep N, --session-dir DIR, --no-live
 ```
+
+With Herdr Desktop installed, the same command also writes a Desktop manifest (spaces,
+tabs, panes, agent status and Claude session ids) to
+`~/.cache/herdr-session-manager/desktop-pre-restart/`. Desktop recovery is different; see
+[Herdr Desktop](references/herdr-desktop.md#before-a-restart).
 
 Say "restarting computer", "shutting down herdr", "rebooting" or similar. The skill copies
 Herdr's `session.json` (workspaces, tabs, panes, cwd, layout, agent session references) to

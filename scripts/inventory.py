@@ -513,6 +513,8 @@ def inventory_l1(h, ctx: dict, cache: "Cache | None" = None) -> dict:
             if not issue and alone and tab_label and title and tab_label != title and not explicit \
                     and not title_issue(tab_label, p):
                 outdated = "tab label differs from current session title (possibly outdated)"
+            if p.get("nested_herdr"):
+                outdated = "runs the Herdr terminal app; ask from a pane inside it to see its agents"
             if key in flags and kind0:
                 issue = issue or "manually flagged for review"
             kind = (p.get("agent") or "").lower()
@@ -525,7 +527,7 @@ def inventory_l1(h, ctx: dict, cache: "Cache | None" = None) -> dict:
                 "agent_kind": kind, "agent_name": (ag or {}).get("name"), "herdr_status": p.get("agent_status") if p.get("agent") else None,
                 "cwd": p.get("foreground_cwd") or p.get("cwd"), "boundary": bnd,
                 "title": title, "name": name, "name_source": name_src, "title_issue": issue, "title_note": outdated,
-                "questionable": bool(issue), "focused": bool(p.get("focused")), "is_self": p["pane_id"] == ctx["self_pane"],
+                "questionable": bool(issue), "focused": bool(p.get("focused")), "nested_herdr": bool(p.get("nested_herdr")), "is_self": p["pane_id"] == ctx["self_pane"],
                 "cached_summary": cache.get_summary(key, bnd) if cache else None,
                 "human_ack": cache.get_ack(key) if cache else None,
             }
@@ -548,7 +550,7 @@ def inventory_l1(h, ctx: dict, cache: "Cache | None" = None) -> dict:
 def state_word(s: dict) -> str:
     st = s.get("herdr_status")
     if not st:
-        return "shell/process"
+        return "Herdr terminal app" if s.get("nested_herdr") else "shell/process"
     return {"done": "done (unviewed)"}.get(st, st)
 
 

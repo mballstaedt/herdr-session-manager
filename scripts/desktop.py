@@ -134,6 +134,8 @@ class DesktopHerdr:
             "terminal_title_stripped": (info.get("title") or "").strip(),
             "focused": t["pane"] == focused_pane, "name": t.get("name"), "machine": sp.get("machine"),
             "display": t["terminal"],          # the short handle a person types (t8, machine/t3)
+            # the Herdr terminal app running inside this terminal: its agents live in its own server
+            "nested_herdr": not kind and (fg.get("name") or "").lower() == "herdr",
         }
         sid = self._claude_session(fg.get("pid")) if kind == "claude" and not sp.get("machine") else None
         if sid:

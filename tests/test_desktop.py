@@ -237,6 +237,15 @@ class ContextTests(Base):
         text = inv.render_list(inv.inventory_l1(self.h, ctx))
         self.assertIn("Fix the login bug", text)
 
+    def test_terminal_running_the_herdr_terminal_app_is_named_as_such(self):
+        self.fake.terms["t1"]["foreground"] = {"argv": ["herdr"], "cwd": "/repo", "name": "herdr", "pid": 101}
+        ctx = inv.verify_context(self.h)
+        inv_ = inv.inventory_l1(self.h, ctx)
+        row = next(s for s in inv_["workspaces"][0]["sessions"] if s["pane"] == "t1")
+        self.assertTrue(row["nested_herdr"])
+        self.assertEqual(inv.state_word(row), "Herdr terminal app")
+        self.assertIn("ask from a pane inside it", inv.render_list(inv_))
+
     def test_choose_backend(self):
         self.assertEqual(dk.choose_backend(None, {"HERDR_ENV": "1", "HC_TERMINAL_ID": "t1"}), "tui")   # TUI inside Desktop
         self.assertEqual(dk.choose_backend(None, {"HC_TERMINAL_ID": "t1"}), "desktop")

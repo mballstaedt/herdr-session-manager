@@ -14,6 +14,8 @@ Herdr as the primary agent workspace. It can:
 
 It works in both the Herdr terminal app (`herdr`) and Herdr Desktop (`herdr-app` + `hc`),
 choosing by where it runs; see [Herdr Desktop](references/herdr-desktop.md).
+To move running sessions from the terminal app into Desktop, see
+[Move terminal-app sessions into Herdr Desktop](references/cli-to-desktop-move.md).
 
 It contains one canonical implementation, `scripts/inventory.py`, which uses only the
 Python standard library.

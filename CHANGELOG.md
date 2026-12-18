@@ -9,6 +9,8 @@
 - `pre-restart --app both|tui|desktop`: with Desktop installed, also writes a Desktop
   manifest (spaces, tabs, panes, agent status, Claude session ids).
 - `scripts/errors.py`: exceptions shared by the engine and its Herdr clients.
+- `references/cli-to-desktop-move.md`: a step-by-step guide, with a ready-to-paste
+  prompt, for moving running Claude sessions from the terminal app into Herdr Desktop.
 
 ## v1.1.0 — 2026-11-26
 

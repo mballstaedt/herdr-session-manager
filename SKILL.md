@@ -23,6 +23,9 @@ space, and a pane is named by its terminal address (`t8`). Force one with the gl
 The self-only and selected-pane space moves are terminal-app only. Desktop moves,
 restarts and limits are in [references/herdr-desktop.md](references/herdr-desktop.md);
 read it before organizing or restoring in Desktop.
+To move running sessions from the terminal app into Desktop, follow
+[references/cli-to-desktop-move.md](references/cli-to-desktop-move.md): safety copies,
+one test session, then batches, coordinating sessions last.
 
 ## Session recovery after a restart
 

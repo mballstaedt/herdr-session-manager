@@ -78,11 +78,9 @@ Pick one idle session with no background work.
    the conversation: the history is there.
 5. The person checks the moved session and says go before the next one.
 
-The engine can also do step 3 from a Desktop terminal:
-`inventory.py --backend desktop resume claude:<id>` previews a new ALL CAPS tab in the
-caller's space and `--apply` starts it (`restore --repo <folder> --select claude:<id>`
-picks a repository-named space instead). It refuses a session it can see running. The
-manual path above is the one this guide was tested with.
+The engine's `inventory.py --backend desktop resume claude:<id> --apply` also resumes a
+session, but in a new tab of an existing space, which leaves an extra empty shell tab
+that can hide the conversation. The manual path above is the one this guide's moves used.
 
 ## Step 2: move the rest in batches of 3 or 4
 
@@ -124,6 +122,28 @@ that has run for a long time can drift from its instructions; a new one re-reads
 | `gh` commands fail in a moved session | Sign-in not available there | `gh auth status`, then sign in |
 | An MCP server's tools are missing | It needs approval again after the resume | Approve it in `/mcp` |
 | A monitor stops reporting some checks | Long-running conversation drifted | Start a fresh one after the move |
+| A session resumed in the wrong folder | A new space defaults to the focused terminal's folder | `/exit` it and resume it again from the right folder; it kept writing to its own transcript |
+| After a Desktop restart every tab is back, but as a shell | Claude registers no resume command with Desktop | Resume each one in its own terminal (see below) |
+
+## Restarting Desktop after the move
+
+Verified on one Mac on 2026-12-19 (herdr-app 0.1.21, hc 0.1.23, Claude Code 2.1.353):
+Cmd+Q on the window, then `herdr-core server stop`, then `open -a Herdr`.
+
+1. Before quitting, wait until no agent is `working`, then take a safety copy:
+   `inventory.py pre-restart --app both`. It lists every space, tab, terminal address and
+   Claude session id, and warns about panes with no id; those cannot be resumed.
+2. After reopening, every space and tab was back under its own name, each terminal at a
+   shell in its folder. No Claude came back by itself.
+3. Resume each one **in its own terminal**, so its names stay: type
+   `cd <folder> && claude --resume <id>` there (an agent can use `hc send <terminal> "…"`
+   once the terminal shows a shell). Take the folder from where the transcript lives,
+   `~/.claude/projects/<folder with / as ->/<id>.jsonl`, not from the manifest, whose
+   folder can be the terminal's start folder (often `~`).
+4. Check each one shows its history (or its recap line), then take a new safety copy.
+
+`restore --select` and `resume --apply` also work but open a new tab, leaving the
+original named tab as an empty shell.
 
 ## Rollback
 
@@ -138,8 +158,8 @@ that has run for a long time can drift from its instructions; a new one re-reads
 
 ## Not verified
 
-Codex sessions (no Codex session id is read in Desktop), recovery of a kept Desktop
-terminal after a real reboot, and the engine's `restore`/`resume` path for this move.
+Codex sessions (no Codex session id is read in Desktop), recovery after a real reboot
+(only a core stop was tested), and the engine's `restore`/`resume` path for this move.
 
 ## Ready-to-paste prompt
 
